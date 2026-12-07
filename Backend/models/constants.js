@@ -1,1 +1,10 @@
-const ROLES = Object.freeze['USER','CONTRIBUTOR','ADMIN'];
+
+const ROLES = Object.freeze([
+    "USER",
+    "CONTRIBUTOR",
+    "ADMIN"
+]);
+
+module.exports = {
+    ROLES
+};
