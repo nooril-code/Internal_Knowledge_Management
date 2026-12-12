@@ -1,5 +1,4 @@
 
-
 const mongoose = require("mongoose");
 const { ROLES } = require("./constants");
 
@@ -21,14 +20,25 @@ const userSchema = new mongoose.Schema(
 
         passwordHash: {
             type: String,
-            required: true
+            required: true,
+            select: false
         },
 
         role: {
             type: String,
             enum: ROLES,
-            default: "CONTRIBUTOR",
+            default: "USER",
             required: true
+        },
+
+        active: {
+            type: Boolean,
+            default: true
+        },
+
+        lastLoginAt: {
+            type: Date,
+            default: null
         }
     },
     {

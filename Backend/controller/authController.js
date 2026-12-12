@@ -1,70 +1,61 @@
 
-const authService = require("../services/authService");
-const jwt = require("jsonwebtoken");
-
-// REGISTER USER
-const registerUserController = async (req, res) => {
+const authServices = require("../services/authServices");
+const sendTokenCookie = (res, token) => {
+    res.cookie("token", token, {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === "production",
+        sameSite: "strict",
+        maxAge: 24 * 60 * 60 * 1000
+    });
+};
+const registerUserController = async (req, res, next) => {
     try {
-        const { name, email, password } = req.body;
-
-        const userData = await authService.registerUser(
-            name,
-            email,
-            password
-        );
+        const userData = await authServices.registerUser(req.body);
 
         return res.status(201).json({
             message: "User registered successfully",
             user: userData
         });
-
     } catch (error) {
-        console.error("Registration error:", error.message);
-
-        return res.status(500).json({
-            message: error.message
-        });
+        next(error);
     }
 };
-
-// LOGIN USER
-const loginController = async (req, res) => {
+const loginController = async (req, res, next) => {
     try {
-        const { email, password } = req.body;
+        const result = await authServices.loginUser(req.body);
 
-        const userData = await authService.loginService(
-            email,
-            password
-        );
-
-        const token = jwt.sign(
-            {
-                userId: userData.id,
-                role: userData.role
-            },
-            process.env.JWT_SECRET,
-            {
-                expiresIn: "1h"
-            }
-        );
+        sendTokenCookie(res, result.token);
 
         return res.status(200).json({
             message: "Login successful",
-            token: token,
-            user: userData
+            user: result.user
         });
-
     } catch (error) {
-        console.error("Login error:", error.message);
-
-        return res.status(401).json({
-            message: error.message
-        });
+        next(error);
     }
 };
+const logoutController = async (req, res, next) => {
+    try {
+        await authServices.logoutUser(
+            req.user,
+            req.tokenPayload
+        );
 
-// EXPORT BOTH CONTROLLERS
+        res.clearCookie("token", {
+            httpOnly: true,
+            secure: process.env.NODE_ENV === "production",
+            sameSite: "strict"
+        });
+
+        return res.status(200).json({
+            message: "Logout successful"
+        });
+    } catch (error) {
+        next(error);
+    }
+};
 module.exports = {
     registerUserController,
-    loginController
+    loginController,
+    logoutController
 };

@@ -6,23 +6,33 @@ const validateUser = (req, res, next) => {
             message: "Name, email and password are required"
         });
     }
+    if (
+        typeof name !== "string" ||
+        name.trim().length < 2
+    ) {
+        return res.status(400).json({
+            message: "Name must contain at least 2 characters"
+        });
+    }
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-    if (!emailRegex.test(email)) {
+    if (
+        typeof email !== "string" ||
+        !emailRegex.test(email.trim())
+    ) {
         return res.status(400).json({
-            message: "Please enter a valid email address"
+            message: "Invalid email format"
+        });
+    }
+    if (
+        typeof password !== "string" ||
+        password.length < 8
+    ) {
+        return res.status(400).json({
+            message: "Password must be at least 8 characters long"
         });
     }
 
-    // Validate password length
-    if (password.length < 8) {
-        return res.status(400).json({
-            message: "Password must contain at least 8 characters"
-        });
-    }
-
-    // Continue to the next middleware or controller
     next();
 };
-
 module.exports = validateUser;
