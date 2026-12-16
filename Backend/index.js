@@ -8,6 +8,7 @@ dotenv.config();
 
 const connectDB = require("./config/db");
 const authRoutes = require("./routes/authRoutes");
+const articleRoutes = require("./routes/articleRoutes");
 const errorHandler = require("./middleware/errorMiddleware");
 
 const app = express();
@@ -41,6 +42,9 @@ app.use(cookieParser());
 
 // Authentication routes
 app.use("/api/auth", authRoutes);
+
+// Article routes
+app.use("/api/articles", articleRoutes);
 
 // Health check route
 app.get("/health", (req, res) => {
