@@ -1,6 +1,8 @@
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import './App.css'
+
+const API_URL = import.meta.env.VITE_API_URL
 
 function App() {
   const [email, setEmail] = useState('')
@@ -11,11 +13,23 @@ function App() {
   const [userName, setUserName] = useState('')
   const [activePage, setActivePage] = useState('Dashboard')
 
+  const [articles, setArticles] = useState([])
+  const [articlesLoading, setArticlesLoading] = useState(false)
+  const [articleError, setArticleError] = useState('')
+  const [refreshArticles, setRefreshArticles] = useState(0)
+
+  const [title, setTitle] = useState('')
+  const [category, setCategory] = useState('')
+  const [content, setContent] = useState('')
+  const [createMessage, setCreateMessage] = useState('')
+  const [creating, setCreating] = useState(false)
+
   const navigationItems = [
     { name: 'Dashboard', icon: '⌂' },
     { name: 'Articles', icon: '▤' },
     { name: 'Create Article', icon: '＋' },
-    { name: 'My Requests', icon: '▣' },
+    { name: 'My Articles', icon: '▣' },
+    { name: 'My Requests', icon: '↗' },
     { name: 'User Profile', icon: '◉' }
   ]
 
@@ -25,17 +39,14 @@ function App() {
     setLoading(true)
 
     try {
-      const response = await fetch(
-        `${import.meta.env.VITE_API_URL}/api/auth/login`,
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json'
-          },
-          credentials: 'include',
-          body: JSON.stringify({ email, password })
-        }
-      )
+      const response = await fetch(`${API_URL}/api/auth/login`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        credentials: 'include',
+        body: JSON.stringify({ email, password })
+      })
 
       const data = await response.json()
 
@@ -46,7 +57,6 @@ function App() {
       setUserName(data.user?.name || email.split('@')[0])
       setIsLoggedIn(true)
       setActivePage('Dashboard')
-
     } catch (error) {
       setMessage(error.message || 'Something went wrong.')
     } finally {
@@ -56,13 +66,10 @@ function App() {
 
   const handleLogout = async () => {
     try {
-      await fetch(
-        `${import.meta.env.VITE_API_URL}/api/auth/logout`,
-        {
-          method: 'POST',
-          credentials: 'include'
-        }
-      )
+      await fetch(`${API_URL}/api/auth/logout`, {
+        method: 'POST',
+        credentials: 'include'
+      })
     } catch (error) {
       console.error('Logout error:', error)
     }
@@ -72,12 +79,193 @@ function App() {
     setPassword('')
     setMessage('')
     setActivePage('Dashboard')
+    setArticles([])
+  }
+
+  useEffect(() => {
+    if (!isLoggedIn || !['Articles', 'My Articles'].includes(activePage)) {
+      return
+    }
+
+    const fetchArticles = async () => {
+      setArticlesLoading(true)
+      setArticleError('')
+
+      try {
+        const endpoint = activePage === 'My Articles'
+          ? '/api/articles/my-articles'
+          : '/api/articles'
+
+        const response = await fetch(`${API_URL}${endpoint}`, {
+          credentials: 'include'
+        })
+
+        const data = await response.json()
+
+        if (!response.ok) {
+          throw new Error(data.message || 'Unable to load articles.')
+        }
+
+        setArticles(data.articles || [])
+      } catch (error) {
+        setArticleError(error.message)
+        setArticles([])
+      } finally {
+        setArticlesLoading(false)
+      }
+    }
+
+    fetchArticles()
+  }, [isLoggedIn, activePage, refreshArticles])
+
+  const handleCreateArticle = async (e) => {
+    e.preventDefault()
+    setCreating(true)
+    setCreateMessage('')
+
+    try {
+      const response = await fetch(`${API_URL}/api/articles`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        credentials: 'include',
+        body: JSON.stringify({ title, content, category })
+      })
+
+      const data = await response.json()
+
+      if (!response.ok) {
+        throw new Error(data.message || 'Unable to create article.')
+      }
+
+      setCreateMessage('Article created successfully as a draft.')
+      setTitle('')
+      setCategory('')
+      setContent('')
+      setRefreshArticles((value) => value + 1)
+    } catch (error) {
+      setCreateMessage(error.message)
+    } finally {
+      setCreating(false)
+    }
+  }
+
+  const handleSubmitArticle = async (id) => {
+    const confirmed = window.confirm('Submit this draft for review?')
+
+    if (!confirmed) return
+
+    try {
+      const response = await fetch(`${API_URL}/api/articles/${id}/submit`, {
+        method: 'PATCH',
+        credentials: 'include'
+      })
+
+      const data = await response.json()
+
+      if (!response.ok) {
+        throw new Error(data.message || 'Unable to submit article.')
+      }
+
+      setRefreshArticles((value) => value + 1)
+    } catch (error) {
+      setArticleError(error.message)
+    }
+  }
+
+  const formatDate = (date) => {
+    if (!date) return 'Date unavailable'
+
+    return new Date(date).toLocaleDateString()
+  }
+
+  const renderArticleCards = () => {
+    if (articlesLoading) {
+      return <p className="article-info">Loading articles...</p>
+    }
+
+    if (articleError) {
+      return (
+        <div className="article-message error-message">
+          {articleError}
+          <button onClick={() => setRefreshArticles((value) => value + 1)}>
+            Try Again
+          </button>
+        </div>
+      )
+    }
+
+    if (articles.length === 0) {
+      return (
+        <div className="article-empty">
+          <span>▤</span>
+          <h3>No articles found</h3>
+          <p>
+            {activePage === 'My Articles'
+              ? 'Your created articles will appear here.'
+              : 'Published articles will appear here.'}
+          </p>
+          {activePage === 'My Articles' && (
+            <button
+              className="welcome-button"
+              onClick={() => setActivePage('Create Article')}
+            >
+              Create Your First Article
+            </button>
+          )}
+        </div>
+      )
+    }
+
+    return (
+      <div className="article-grid">
+        {articles.map((article) => (
+          <article className="article-card" key={article._id}>
+            <div className="article-card-top">
+              <span className="article-category">
+                {article.category}
+              </span>
+
+              {activePage === 'My Articles' && (
+                <span className={`article-status ${article.status?.toLowerCase()}`}>
+                  {article.status}
+                </span>
+              )}
+            </div>
+
+            <h3>{article.title}</h3>
+
+            <p className="article-preview">
+              {article.content?.length > 180
+                ? `${article.content.slice(0, 180)}...`
+                : article.content}
+            </p>
+
+            <div className="article-card-footer">
+              <span>
+                {article.author?.name || 'You'}
+              </span>
+              <span>{formatDate(article.createdAt)}</span>
+            </div>
+
+            {activePage === 'My Articles' && article.status === 'DRAFT' && (
+              <button
+                className="article-submit-button"
+                onClick={() => handleSubmitArticle(article._id)}
+              >
+                Submit for Review →
+              </button>
+            )}
+          </article>
+        ))}
+      </div>
+    )
   }
 
   if (isLoggedIn) {
     return (
       <div className="dashboard-container">
-
         <aside className="dashboard-sidebar">
           <div className="dashboard-logo">
             <span className="logo-icon">K</span>
@@ -94,11 +282,7 @@ function App() {
               {navigationItems.map((item) => (
                 <button
                   key={item.name}
-                  className={
-                    activePage === item.name
-                      ? 'nav-item active'
-                      : 'nav-item'
-                  }
+                  className={activePage === item.name ? 'nav-item active' : 'nav-item'}
                   onClick={() => setActivePage(item.name)}
                 >
                   <span className="nav-icon">{item.icon}</span>
@@ -142,13 +326,12 @@ function App() {
                 <strong>{userName}</strong>
                 <small>Workspace member</small>
               </div>
-              <span className="user-menu-icon">⌄</span>
+              <span className="user-menu-icon">⋮</span>
             </div>
           </header>
 
           {activePage === 'Dashboard' && (
             <section className="dashboard-content">
-
               <div className="welcome-card">
                 <div className="welcome-text">
                   <span className="welcome-label">
@@ -200,7 +383,7 @@ function App() {
 
                 <div className="stat-card">
                   <div className="stat-top">
-                    <span className="stat-icon requests-icon">▣</span>
+                    <span className="stat-icon requests-icon">↗</span>
                     <span className="stat-arrow">↗</span>
                   </div>
                   <p>My Requests</p>
@@ -257,7 +440,7 @@ function App() {
                       className="quick-action"
                       onClick={() => setActivePage('My Requests')}
                     >
-                      <span className="action-icon action-orange">▣</span>
+                      <span className="action-icon action-orange">↗</span>
                       <span className="action-text">
                         <strong>My Requests</strong>
                         <small>Check your submissions</small>
@@ -276,7 +459,7 @@ function App() {
                   </div>
 
                   <div className="empty-activity">
-                    <span className="empty-activity-icon">◷</span>
+                    <span className="empty-activity-icon">◉</span>
                     <strong>No activity yet</strong>
                     <p>
                       Your recent articles and requests will appear here.
@@ -292,7 +475,105 @@ function App() {
             </section>
           )}
 
-          {activePage !== 'Dashboard' && (
+          {activePage === 'Articles' && (
+            <section className="article-workspace">
+              <div className="article-page-heading">
+                <div>
+                  <span className="eyebrow">KNOWLEDGE LIBRARY</span>
+                  <h2>Explore Articles</h2>
+                  <p>Discover published knowledge shared by your team.</p>
+                </div>
+                <button
+                  className="welcome-button"
+                  onClick={() => setActivePage('Create Article')}
+                >
+                  + Create Article
+                </button>
+              </div>
+
+              {renderArticleCards()}
+            </section>
+          )}
+
+          {activePage === 'My Articles' && (
+            <section className="article-workspace">
+              <div className="article-page-heading">
+                <div>
+                  <span className="eyebrow">YOUR CONTRIBUTIONS</span>
+                  <h2>My Articles</h2>
+                  <p>Manage your drafts and track article review status.</p>
+                </div>
+                <button
+                  className="welcome-button"
+                  onClick={() => setActivePage('Create Article')}
+                >
+                  + Create Article
+                </button>
+              </div>
+
+              {renderArticleCards()}
+            </section>
+          )}
+
+          {activePage === 'Create Article' && (
+            <section className="article-workspace">
+              <div className="article-page-heading">
+                <div>
+                  <span className="eyebrow">SHARE YOUR KNOWLEDGE</span>
+                  <h2>Create Article</h2>
+                  <p>Write and save a new knowledge article.</p>
+                </div>
+              </div>
+
+              <form className="article-form" onSubmit={handleCreateArticle}>
+                <div className="article-form-group">
+                  <label htmlFor="article-title">Article Title</label>
+                  <input
+                    id="article-title"
+                    value={title}
+                    onChange={(e) => setTitle(e.target.value)}
+                    placeholder="Enter a clear article title"
+                    required
+                  />
+                </div>
+
+                <div className="article-form-group">
+                  <label htmlFor="article-category">Category</label>
+                  <input
+                    id="article-category"
+                    value={category}
+                    onChange={(e) => setCategory(e.target.value)}
+                    placeholder="e.g. Technology, Training, Guidelines"
+                    required
+                  />
+                </div>
+
+                <div className="article-form-group">
+                  <label htmlFor="article-content">Article Content</label>
+                  <textarea
+                    id="article-content"
+                    value={content}
+                    onChange={(e) => setContent(e.target.value)}
+                    placeholder="Write your article here..."
+                    rows="10"
+                    required
+                  />
+                </div>
+
+                <button type="submit" disabled={creating}>
+                  {creating ? 'Saving...' : 'Save as Draft'}
+                </button>
+
+                {createMessage && (
+                  <p className="article-form-message" role="status">
+                    {createMessage}
+                  </p>
+                )}
+              </form>
+            </section>
+          )}
+
+          {!['Dashboard', 'Articles', 'Create Article', 'My Articles'].includes(activePage) && (
             <section className="dashboard-placeholder">
               <div className="placeholder-icon">✦</div>
               <span className="eyebrow">KNOWLEDGE HUB WORKSPACE</span>
